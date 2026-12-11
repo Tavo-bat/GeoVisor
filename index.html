@@ -46,9 +46,10 @@
           </svg>
         </button>
         <span class="brand-title">GeoVisor Antioquia</span>
-        <span class="header-sync-status" id="header-sync-status" data-state="syncing" aria-live="polite">
+        <span class="header-sync-status" id="header-sync-status" data-state="syncing" aria-live="polite" title="Sincronizando con Open-Meteo">
           <span class="header-sync-indicator" aria-hidden="true"></span>
-          <span id="header-sync-text">Sincronizando...</span>
+          <span class="sync-text-full" id="header-sync-text">Sincronizando...</span>
+          <span class="sync-text-compact" id="header-sync-text-compact">...</span>
         </span>
       </div>
 
@@ -103,10 +104,6 @@
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
           <span>Lista de Municipios (18)</span>
         </button>
-        <button class="gis-btn mobile-action-btn mobile-action-start" id="mob-toggle-layers">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-          <span>Capas, Mapa Base y Simulación</span>
-        </button>
         <button class="gis-btn mobile-action-btn mobile-action-start" id="mob-btn-refresh">
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>Refrescar Mediciones</span>
@@ -123,17 +120,6 @@
       <!-- Main Map Stage -->
       <main id="map-viewport">
         <div id="map"></div>
-
-        <!-- On-screen visible badge when Demo Simulation Mode is active -->
-        <div class="demo-mode-banner" id="demo-mode-banner" role="status" aria-hidden="true">
-          <span class="demo-mode-text">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-            </svg>
-            <span>Modo Simulación (Demo) · Datos ficticios</span>
-          </span>
-          <button type="button" class="demo-exit-btn" id="btn-exit-demo">En vivo</button>
-        </div>
 
         <!-- Notification Toast (Non-overlapping position) -->
         <div class="gis-toast" id="gis-toast" role="status" aria-live="polite">
@@ -220,73 +206,101 @@
                 <div class="basemap-dropdown-menu" id="basemap-dropdown-menu" role="listbox" aria-label="Seleccionar mapa base"></div>
               </div>
             </div>
-
-            <!-- Relocated Demo Simulation Toggle -->
-            <div class="layer-section-divider">
-              <label class="layer-toggle-row layer-demo-row">
-                <span class="layer-demo-label">
-                  <span class="layer-demo-title">Modo Simulación (Demo)</span>
-                  <span class="layer-demo-hint">Frente de tormenta ficticio</span>
-                </span>
-                <span class="custom-switch custom-switch-demo">
-                  <input type="checkbox" id="layer-toggle-sim">
-                  <span class="switch-slider"></span>
-                </span>
-              </label>
-            </div>
           </div>
         </div>
 
-        <!-- Collapsible Horizontal Radar Legend (Bottom Docked) -->
-        <div class="radar-legend-box" id="radar-legend">
-          <div class="legend-top-row" id="legend-header-trigger">
-            <div class="legend-title-wrap">
-              <span class="legend-title">Precipitación radar</span>
-              <span class="legend-sub">dBZ</span>
-              <span class="legend-mini-bar" aria-hidden="true"></span>
-            </div>
-            <div class="legend-top-right">
-              <div class="legend-categories-row">
-                <span class="legend-cat-badge" title="0.15 – 0.3 mm/h · Llovizna tenue"><span class="legend-cat-dot" style="background:#0284c7;"></span>Bajas (10-16)</span>
-                <span class="legend-cat-badge" title="0.4 – 1.8 mm/h · Lluvia suave"><span class="legend-cat-dot" style="background:#10b981;"></span>Lig (16-26)</span>
-                <span class="legend-cat-badge" title="1.9 – 8.0 mm/h · Lluvia moderada"><span class="legend-cat-dot" style="background:#eab308;"></span>Mod (26-38)</span>
-                <span class="legend-cat-badge" title="8.5 – 35 mm/h · Lluvia fuerte"><span class="legend-cat-dot" style="background:#dc2626;"></span>Altas (38-52)</span>
-                <span class="legend-cat-badge essential" title="> 35 mm/h · Tormenta severa / granizo"><span class="legend-cat-dot" style="background:#f472b6;"></span>Granizo (&gt;52)</span>
+        <!-- Bottom Dock: Interactive 12h Radar Timeline + Collapsible Reflectivity Legend -->
+        <div class="bottom-hud-dock" id="bottom-hud-dock">
+          <!-- Interactive Radar Timeline (Ahora .. +12h) -->
+          <div class="radar-timeline-bar" id="radar-timeline" role="region" aria-label="Línea de tiempo de pronóstico de radar 12 horas">
+            <button type="button" class="timeline-play-btn" id="btn-timeline-play" aria-label="Reproducir pronóstico 12h" title="Reproducir próximas 12 horas">
+              <svg id="icon-timeline-play" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4"/>
+              </svg>
+              <svg id="icon-timeline-pause" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="display:none;" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" rx="1"/>
+                <rect x="14" y="4" width="4" height="16" rx="1"/>
+              </svg>
+            </button>
+
+            <div class="timeline-slider-wrap">
+              <input
+                type="range"
+                id="timeline-slider"
+                class="timeline-slider"
+                min="0"
+                max="12"
+                step="1"
+                value="0"
+                aria-label="Seleccionar hora de pronóstico (Ahora hasta +12 horas)"
+              />
+              <div class="timeline-scale-labels" aria-hidden="true">
+                <span>Ahora</span>
+                <span>+3h</span>
+                <span>+6h</span>
+                <span>+9h</span>
+                <span>+12h</span>
               </div>
-              <button
-                type="button"
-                class="legend-collapse-btn"
-                id="btn-toggle-legend"
-                aria-expanded="true"
-                aria-label="Minimizar leyenda de reflectividad"
-                title="Minimizar escala de reflectividad dBZ"
-              >
-                <svg class="legend-collapse-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/>
-                </svg>
-              </button>
             </div>
+
+            <span class="timeline-time-label" id="timeline-time-label">Ahora · En vivo</span>
+
+            <button type="button" class="timeline-live-btn" id="btn-timeline-live" aria-hidden="true" title="Volver a condiciones en vivo">
+              En vivo
+            </button>
           </div>
 
-          <div class="legend-collapsible-body">
-            <div class="legend-categories-mobile">
-              <span class="legend-cat-badge" title="0.15 – 0.3 mm/h"><span class="legend-cat-dot" style="background:#0284c7;"></span>Bajas</span>
-              <span class="legend-cat-badge" title="0.4 – 1.8 mm/h"><span class="legend-cat-dot" style="background:#10b981;"></span>Lig</span>
-              <span class="legend-cat-badge" title="1.9 – 8.0 mm/h"><span class="legend-cat-dot" style="background:#eab308;"></span>Mod</span>
-              <span class="legend-cat-badge" title="8.5 – 35 mm/h"><span class="legend-cat-dot" style="background:#dc2626;"></span>Altas</span>
-              <span class="legend-cat-badge" title="> 35 mm/h"><span class="legend-cat-dot" style="background:#f472b6;"></span>Granizo</span>
+          <!-- Collapsible Horizontal Radar Legend -->
+          <div class="radar-legend-box" id="radar-legend">
+            <div class="legend-top-row" id="legend-header-trigger">
+              <div class="legend-title-wrap">
+                <span class="legend-title">Precipitación radar</span>
+                <span class="legend-sub">dBZ</span>
+                <span class="legend-mini-bar" aria-hidden="true"></span>
+              </div>
+              <div class="legend-top-right">
+                <div class="legend-categories-row">
+                  <span class="legend-cat-badge" title="0.15 – 0.3 mm/h · Llovizna tenue"><span class="legend-cat-dot" style="background:#0284c7;"></span>Bajas (10-16)</span>
+                  <span class="legend-cat-badge" title="0.4 – 1.8 mm/h · Lluvia suave"><span class="legend-cat-dot" style="background:#10b981;"></span>Lig (16-26)</span>
+                  <span class="legend-cat-badge" title="1.9 – 8.0 mm/h · Lluvia moderada"><span class="legend-cat-dot" style="background:#eab308;"></span>Mod (26-38)</span>
+                  <span class="legend-cat-badge" title="8.5 – 35 mm/h · Lluvia fuerte"><span class="legend-cat-dot" style="background:#dc2626;"></span>Altas (38-52)</span>
+                  <span class="legend-cat-badge essential" title="> 35 mm/h · Tormenta severa / granizo"><span class="legend-cat-dot" style="background:#f472b6;"></span>Granizo (&gt;52)</span>
+                </div>
+                <button
+                  type="button"
+                  class="legend-collapse-btn"
+                  id="btn-toggle-legend"
+                  aria-expanded="true"
+                  aria-label="Minimizar leyenda de reflectividad"
+                  title="Minimizar escala de reflectividad dBZ"
+                >
+                  <svg class="legend-collapse-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/>
+                  </svg>
+                </button>
+              </div>
             </div>
-            <div class="siata-gradient-bar-h"></div>
-            <div class="siata-ticks-h">
-              <span>0</span>
-              <span>10</span>
-              <span>20</span>
-              <span>30</span>
-              <span>40</span>
-              <span>50</span>
-              <span>60</span>
-              <span>70</span>
-              <span>80 dBZ</span>
+
+            <div class="legend-collapsible-body">
+              <div class="legend-categories-mobile">
+                <span class="legend-cat-badge" title="0.15 – 0.3 mm/h"><span class="legend-cat-dot" style="background:#0284c7;"></span>Bajas</span>
+                <span class="legend-cat-badge" title="0.4 – 1.8 mm/h"><span class="legend-cat-dot" style="background:#10b981;"></span>Lig</span>
+                <span class="legend-cat-badge" title="1.9 – 8.0 mm/h"><span class="legend-cat-dot" style="background:#eab308;"></span>Mod</span>
+                <span class="legend-cat-badge" title="8.5 – 35 mm/h"><span class="legend-cat-dot" style="background:#dc2626;"></span>Altas</span>
+                <span class="legend-cat-badge" title="> 35 mm/h"><span class="legend-cat-dot" style="background:#f472b6;"></span>Granizo</span>
+              </div>
+              <div class="siata-gradient-bar-h"></div>
+              <div class="siata-ticks-h">
+                <span>0</span>
+                <span>10</span>
+                <span>20</span>
+                <span>30</span>
+                <span>40</span>
+                <span>50</span>
+                <span>60</span>
+                <span>70</span>
+                <span>80 dBZ</span>
+              </div>
             </div>
           </div>
         </div>
@@ -316,7 +330,10 @@
               <span id="summary-rain-count">Consultando 18 municipios...</span>
             </div>
             <div class="summary-meta-row">
-              <span id="summary-update-time">Última actualización: --:--</span>
+              <div class="summary-meta-text">
+                <span id="summary-update-time">Última actualización: --:--</span>
+                <span id="summary-freshness" class="summary-freshness">Sincronizando...</span>
+              </div>
               <button class="gis-btn summary-refresh-btn" id="btn-banner-refresh">
                 <svg class="summary-refresh-icon" width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                 <span>Refrescar</span>
@@ -338,6 +355,16 @@
             <button class="filter-tab" data-filter="aburra">Valle de Aburrá</button>
             <button class="filter-tab" data-filter="oriente">Oriente</button>
             <button class="filter-tab" data-filter="raining">Lloviendo</button>
+          </div>
+
+          <!-- Compact Sort Controls -->
+          <div class="sidebar-sort-bar" role="group" aria-label="Ordenar municipios">
+            <span class="sort-label">Ordenar:</span>
+            <div class="sort-options">
+              <button type="button" class="sort-btn" data-sort="rain" aria-pressed="false" title="Mayor lluvia y probabilidad">Lluvia</button>
+              <button type="button" class="sort-btn active" data-sort="alpha" aria-pressed="true" title="Orden alfabético A-Z">A–Z</button>
+              <button type="button" class="sort-btn" data-sort="temp" aria-pressed="false" title="Mayor temperatura">Temp.</button>
+            </div>
           </div>
 
           <!-- Municipalities List -->

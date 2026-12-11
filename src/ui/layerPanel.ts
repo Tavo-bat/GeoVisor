@@ -12,7 +12,7 @@ export interface LayerPanelCallbacks {
   onToggleOriente: (visible: boolean) => void;
   onOpacityChange: (opacity: number) => void;
   onBasemapChange: (basemapId: BasemapId) => void;
-  onSimulationToggle: (enabled: boolean) => void;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export class LayerPanelController {
@@ -77,26 +77,7 @@ export class LayerPanelController {
       };
     }
 
-    // Toggle reubicado: Modo Simulación (Demo) dentro del panel de Capas
-    const toggleSim = document.getElementById('layer-toggle-sim') as HTMLInputElement | null;
-    if (toggleSim) {
-      toggleSim.onchange = e => {
-        const enabled = (e.target as HTMLInputElement).checked;
-        this.syncSimulationBadge(enabled);
-        this.callbacks.onSimulationToggle(enabled);
-      };
-    }
-
-    // Botón rápido dentro de la insignia visible de Modo Demo para volver a tiempo real
-    const btnExitDemo = document.getElementById('btn-exit-demo');
-    if (btnExitDemo) {
-      btnExitDemo.onclick = () => {
-        this.setSimulationChecked(false);
-        this.callbacks.onSimulationToggle(false);
-      };
-    }
-
-    // Selector personalizado oscuro de Mapa Base (5 mapas del README)
+    // Selector personalizado oscuro de Mapa Base (5 mapas gratuitos)
     this.initCustomBasemapSelector();
   }
 
@@ -112,22 +93,8 @@ export class LayerPanelController {
     if (!open) {
       this.setBasemapMenuOpen(false);
     }
-  }
 
-  public setSimulationChecked(enabled: boolean): void {
-    const toggleSim = document.getElementById('layer-toggle-sim') as HTMLInputElement | null;
-    if (toggleSim) {
-      toggleSim.checked = enabled;
-    }
-    this.syncSimulationBadge(enabled);
-  }
-
-  private syncSimulationBadge(enabled: boolean): void {
-    const demoBanner = document.getElementById('demo-mode-banner');
-    if (demoBanner) {
-      demoBanner.classList.toggle('visible', enabled);
-      demoBanner.setAttribute('aria-hidden', String(!enabled));
-    }
+    this.callbacks.onOpenChange?.(open);
   }
 
   private initCustomBasemapSelector(): void {

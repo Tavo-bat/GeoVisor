@@ -7,9 +7,11 @@ export type RegionId = 'aburra' | 'oriente';
 
 export type RegionFilter = 'all' | 'aburra' | 'oriente' | 'raining';
 
+export type SortMode = 'rain' | 'alpha' | 'temp';
+
 export type BasemapId =
   | 'esri-dark'
-  | 'carto-positron'
+  | 'esri-light'
   | 'osm'
   | 'esri-sat'
   | 'opentopo';
@@ -21,6 +23,14 @@ export interface HourlyForecastSlot {
   isoTime?: string;
   rain: number;
   prob: number;
+  temp: number | string;
+  apparentTemp: number | string;
+  humidity: number | string;
+  weatherCode: number;
+  windSpeed: number | null;
+  windDirection: number | null;
+  cloudCover: number | null;
+  uvIndex: number | null;
 }
 
 export interface Municipality {
@@ -33,23 +43,24 @@ export interface Municipality {
   rain: number;
   prob: number;
   temp: number | string;
+  apparentTemp?: number | string;
   humidity?: number | string;
+  weatherCode?: number;
+  windSpeed?: number | null;
+  windDirection?: number | null;
+  cloudCover?: number | null;
+  uvIndex?: number | null;
   dbz?: number;
   reportTime?: string;
+  /** 13 pasos horarios: índice 0 = Ahora (actual), índices 1..12 = +1h a +12h */
+  hourlyTimeline?: HourlyForecastSlot[];
+  /** Próximas horas (derivadas de hourlyTimeline para el popup) */
   forecast?: HourlyForecastSlot[];
   /** Prioridad visual para evitar solapamientos: 1 = máxima, 2 = media, 3 = zona densa */
   labelPriority: 1 | 2 | 3;
   /** Dirección preferida de la etiqueta respecto al marcador */
   preferredLabelPos: LabelPlacement;
   marker?: any;
-}
-
-export interface GridPoint {
-  lat: number;
-  lng: number;
-  rain: number;
-  prob: number;
-  weatherCode: number;
 }
 
 export interface RadarColorStop {
@@ -81,8 +92,16 @@ export interface BasemapDefinition {
 }
 
 export interface SyncMetadata {
-  status: 'syncing' | 'live' | 'simulated' | 'error' | 'offline';
+  status: 'syncing' | 'live' | 'forecast' | 'cached' | 'unavailable';
   timeDisplay: string;
+  compactTime?: string;
+  tooltip?: string;
   rainingCount: number;
   totalCities: number;
+}
+
+export interface TimelineStepMeta {
+  index: number;
+  hourLabel: string;
+  isLive: boolean;
 }

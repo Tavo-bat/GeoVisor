@@ -9,6 +9,10 @@ import {
   MUNICIPALITIES,
   SIATA_RADAR_COORDS
 } from '../data/municipalities.ts';
+import {
+  getCitySnapshotAtFrame,
+  getNextSixHoursAtFrame
+} from '../services/openMeteo.ts';
 import type {
   BasemapId,
   LabelPlacement,
@@ -19,6 +23,12 @@ import {
   getDbzCategory,
   mmhToDbz
 } from '../utils/radar.ts';
+import {
+  degreesToCardinal,
+  getUvRiskInfo,
+  getWmoWeatherInfo,
+  isNightHour
+} from '../utils/weatherCodes.ts';
 import { showToast } from './notifications.ts';
 
 declare const L: any;
@@ -53,6 +63,7 @@ export class GeoMapManager {
   private showAburra = true;
   private showOriente = true;
   private focusedCityId: string | null = null;
+  private activeFrameIndex = 0;
   private collisionFrameId: number | null = null;
 
   public init(): void {
@@ -65,7 +76,6 @@ export class GeoMapManager {
       attributionControl: false
     });
 
-    // Control de zoom para escritorio (en móvil se oculta vía CSS por gesto táctil)
     L.control.zoom({ position: 'topleft' }).addTo(this.map);
 
     L.control
@@ -75,7 +85,6 @@ export class GeoMapManager {
       })
       .addTo(this.map);
 
-    // Registrar los 5 mapas base sincronizados con el README
     BASEMAPS.forEach(bm => {
       const options: Record<string, unknown> = {
         maxZoom: bm.maxZoom,
@@ -125,6 +134,10 @@ export class GeoMapManager {
       this.map.invalidateSize();
       this.scheduleLabelCollisionCheck();
     }, delayMs);
+  }
+
+  public closePopup(): void {
+    this.map?.closePopup();
   }
 
   public flyToAntioquia(): void {
@@ -195,9 +208,18 @@ export class GeoMapManager {
     this.scheduleLabelCollisionCheck();
   }
 
+  /**
+   * Actualiza tanto la capa de nubes radar como los marcadores y popups abiertos para el paso horario activo.
+   */
+  public renderWeatherFrame(frameIndex = 0): void {
+    this.activeFrameIndex = frameIndex;
+    this.updateCloudOverlay();
+    this.updateMarkerIcons();
+  }
+
   public updateCloudOverlay(): void {
     if (!this.map) return;
-    const dataUrl = generateCloudRadarTexture();
+    const dataUrl = generateCloudRadarTexture(this.activeFrameIndex);
 
     if (!this.cloudOverlay) {
       this.cloudOverlay = L.imageOverlay(dataUrl, CLOUD_BOUNDS, {
@@ -218,9 +240,10 @@ export class GeoMapManager {
   public updateMarkerIcons(): void {
     MUNICIPALITIES.forEach(city => {
       if (!city.marker) return;
+      const snap = getCitySnapshotAtFrame(city, this.activeFrameIndex);
       const isAburra = city.region === 'aburra';
-      const isRaining = city.rain >= 0.15;
-      const dbz = mmhToDbz(city.rain || 0);
+      const isRaining = snap.rain >= 0.15;
+      const dbz = mmhToDbz(snap.rain || 0);
       const cat = getDbzCategory(dbz);
 
       const baseColor = isRaining ? cat.color : isAburra ? '#0284c7' : '#0d9488';
@@ -253,8 +276,7 @@ export class GeoMapManager {
   }
 
   /**
-   * Localiza al usuario vía GPS y coloca el punto azul SIN abrir su popup automáticamente,
-   * evitando que el globo tape municipios vecinos. Solo se abre cuando el usuario toca el punto azul.
+   * Localiza al usuario vía GPS colocando el punto azul SIN abrir el popup automáticamente.
    */
   public locateUser(onStatusChange?: (locating: boolean) => void): void {
     if (!navigator.geolocation) {
@@ -307,12 +329,16 @@ export class GeoMapManager {
           </div>
         `;
 
-        // Importante: NO llamar a .openPopup() automáticamente. Solo se muestra al hacer clic en el punto azul.
         this.userLocationMarker = L.marker([lat, lng], {
           icon: gpsIcon,
           zIndexOffset: 900
         })
-          .bindPopup(popupHtml, { maxWidth: 250 })
+          .bindPopup(popupHtml, {
+            maxWidth: 250,
+            autoPan: true,
+            autoPanPaddingTopLeft: L.point(16, 76),
+            autoPanPaddingBottomRight: L.point(16, 150)
+          })
           .addTo(this.map);
 
         showToast('Ubicación centrada. Toca el punto azul para ver detalles.');
@@ -392,7 +418,12 @@ export class GeoMapManager {
       });
 
       const marker = L.marker([city.lat, city.lng], { icon: customIcon });
-      marker.bindPopup(() => this.buildCityPopupHtml(city), { maxWidth: 280 });
+      marker.bindPopup(() => this.buildCityPopupHtml(city), {
+        maxWidth: 300,
+        autoPan: true,
+        autoPanPaddingTopLeft: L.point(16, 76),
+        autoPanPaddingBottomRight: L.point(16, 150)
+      });
       marker.on('click', () => {
         this.focusedCityId = city.id;
         this.scheduleLabelCollisionCheck();
@@ -408,13 +439,6 @@ export class GeoMapManager {
     });
   }
 
-  /**
-   * Motor geométrico de resolución de colisiones de etiquetas:
-   * - Respeta prioridad por jerarquía urbana, lluvia activa y municipio enfocado.
-   * - Evalúa posiciones candidatas (preferida, abajo, arriba, derecha, izquierda) en píxeles de pantalla.
-   * - Oculta limpiamente solo las etiquetas que colisionarían en zooms alejados (ej. Itagüí/Envigado/Sabaneta/La Estrella),
-   *   mostrándolas automáticamente al acercar el mapa sin que ninguna se monte sobre otra.
-   */
   public scheduleLabelCollisionCheck(): void {
     if (this.collisionFrameId !== null) {
       cancelAnimationFrame(this.collisionFrameId);
@@ -439,7 +463,6 @@ export class GeoMapManager {
       return Boolean(city.marker);
     });
 
-    // Proyectar todos los puntos visibles y reservar su hitbox circular para no tapar puntos vecinos
     const projected = new Map<string, { x: number; y: number }>();
     const dotBoxes = new Map<string, RectBox>();
 
@@ -454,18 +477,20 @@ export class GeoMapManager {
       });
     });
 
-    // Ordenar por prioridad: enfocado > lloviendo > prioridad base (1, 2, 3)
+    const getCityRain = (c: Municipality) =>
+      getCitySnapshotAtFrame(c, this.activeFrameIndex).rain;
+
     const sortedCities = [...visibleCities].sort((a, b) => {
       const aFocus = a.id === this.focusedCityId ? 0 : 1;
       const bFocus = b.id === this.focusedCityId ? 0 : 1;
       if (aFocus !== bFocus) return aFocus - bFocus;
 
-      const aRain = a.rain >= 0.15 ? 0 : 1;
-      const bRain = b.rain >= 0.15 ? 0 : 1;
+      const aRain = getCityRain(a) >= 0.15 ? 0 : 1;
+      const bRain = getCityRain(b) >= 0.15 ? 0 : 1;
       if (aRain !== bRain) return aRain - bRain;
 
       if (a.labelPriority !== b.labelPriority) return a.labelPriority - b.labelPriority;
-      return b.rain - a.rain;
+      return getCityRain(b) - getCityRain(a);
     });
 
     const placedLabelBoxes: RectBox[] = [];
@@ -477,15 +502,13 @@ export class GeoMapManager {
       const pt = projected.get(city.id);
       if (!pt) return;
 
-      // Fuera del viewport visible -> ocultar
       if (pt.x < -40 || pt.y < -40 || pt.x > mapSize.x + 40 || pt.y > mapSize.y + 40) {
         labelEl.classList.add('label-hidden');
         return;
       }
 
-      // Visibilidad progresiva por nivel de zoom para zonas muy densas
       const isFocused = city.id === this.focusedCityId;
-      const isRaining = city.rain >= 0.15;
+      const isRaining = getCityRain(city) >= 0.15;
       if (!isFocused && !isRaining) {
         if (zoom <= 9 && city.labelPriority > 1) {
           labelEl.classList.add('label-hidden');
@@ -497,11 +520,9 @@ export class GeoMapManager {
         }
       }
 
-      // Estimar tamaño real del pill de texto en pantalla
       const measuredW = labelEl.offsetWidth || Math.max(46, city.name.length * (isMobile ? 6.1 : 6.6) + 12);
       const measuredH = labelEl.offsetHeight || (isMobile ? 16 : 18);
 
-      // Orden de candidatos: posición preferida primero, luego el resto
       const candidates: LabelPlacement[] = [
         city.preferredLabelPos,
         ...ALL_PLACEMENTS.filter(p => p !== city.preferredLabelPos)
@@ -513,10 +534,7 @@ export class GeoMapManager {
       for (const placement of candidates) {
         const box = this.computeLabelRect(pt.x, pt.y, measuredW, measuredH, placement, padMargin);
 
-        // 1. Verificar que no colisione con etiquetas ya ubicadas
         let collides = placedLabelBoxes.some(existing => boxesIntersect(box, existing));
-
-        // 2. Verificar que no tape el punto marcador de otro municipio cercano
         if (!collides) {
           for (const [otherId, dotBox] of dotBoxes.entries()) {
             if (otherId === city.id) continue;
@@ -586,35 +604,75 @@ export class GeoMapManager {
 
   private buildCityPopupHtml(city: Municipality): string {
     const isAburra = city.region === 'aburra';
-    const rainVal = typeof city.rain === 'number' ? city.rain.toFixed(1) : '0.0';
-    const dbz = mmhToDbz(city.rain || 0);
+    const frameIdx = this.activeFrameIndex;
+    const snap = getCitySnapshotAtFrame(city, frameIdx);
+    const nextSix = getNextSixHoursAtFrame(city, frameIdx);
+    const hasLoadedData = Boolean(city.reportTime) || typeof snap.temp === 'number';
+
+    const rainVal = hasLoadedData && typeof snap.rain === 'number' ? `${snap.rain.toFixed(1)} mm/h` : '—';
+    const dbz = hasLoadedData ? mmhToDbz(snap.rain || 0) : 0;
     const cat = getDbzCategory(dbz);
-    const probVal =
-      city.prob !== undefined && city.prob !== null && !Number.isNaN(city.prob) ? `${city.prob}%` : '--';
-    const tempVal =
-      city.temp !== undefined && city.temp !== null && city.temp !== '--' ? `${city.temp} °C` : '--';
-    const humVal =
-      city.humidity !== undefined && city.humidity !== null && city.humidity !== '--'
-        ? `${city.humidity}%`
-        : '--';
-    const isDemo = city.reportTime === 'Simulado';
-    const reportStr = isDemo ? 'Modo Demo' : city.reportTime ? `${city.reportTime} COT` : 'En vivo';
+    const dbzVal = hasLoadedData ? `${dbz} dBZ · ${cat.shortLabel}` : '—';
+    const probVal = hasLoadedData && typeof snap.prob === 'number' && !Number.isNaN(snap.prob) ? `${snap.prob}%` : '—';
+    const tempVal = typeof snap.temp === 'number' ? `${snap.temp} °C` : '—';
+    const appTempVal = typeof snap.apparentTemp === 'number' ? `${snap.apparentTemp} °C` : '—';
+    const tempPair = tempVal === '—' && appTempVal === '—' ? '—' : `${tempVal} · ${appTempVal}`;
+
+    const humVal = typeof snap.humidity === 'number' ? `${snap.humidity}%` : '—';
+    const cloudVal = snap.cloudCover !== null && snap.cloudCover !== undefined ? `${snap.cloudCover}%` : '—';
+    const humCloudPair = humVal === '—' && cloudVal === '—' ? '—' : `${humVal} · ${cloudVal}`;
+
+    const windCard = degreesToCardinal(snap.windDirection);
+    const windStr =
+      snap.windSpeed !== null && snap.windSpeed !== undefined
+        ? `${snap.windSpeed} km/h ${windCard !== '--' ? windCard : ''}`.trim()
+        : '—';
+
+    const uvRisk = getUvRiskInfo(snap.uvIndex);
+    const uvStr =
+      snap.uvIndex !== null && snap.uvIndex !== undefined
+        ? `${snap.uvIndex.toFixed(1)} · ${uvRisk.label}`
+        : '—';
+
+    const night = isNightHour(snap.isoTime || snap.hour);
+    const wmo = getWmoWeatherInfo(snap.weatherCode, night, 15);
+
+    const isForecastMode = frameIdx > 0;
+    const reportStr = !hasLoadedData
+      ? 'Sin reporte'
+      : isForecastMode
+        ? `Pronóstico ${snap.hour} COT`
+        : snap.hour
+          ? `${snap.hour} COT`
+          : 'En vivo';
 
     const forecastHtml =
-      city.forecast && city.forecast.length > 0
+      nextSix.length > 0
         ? `
           <div class="popup-forecast">
-            <div class="popup-forecast-title">Próximas 3 horas</div>
+            <div class="popup-forecast-title">Próximas ${nextSix.length} horas</div>
             <div class="popup-forecast-grid">
-              ${city.forecast
+              ${nextSix
                 .map(slot => {
                   const slotDbz = mmhToDbz(slot.rain);
-                  const slotColor = slot.rain >= 0.15 ? getDbzCategory(slotDbz).color : '#94a3b8';
+                  const slotColor = slot.rain >= 0.15 ? getDbzCategory(slotDbz).color : '#e2e8f0';
+                  const slotNight = isNightHour(slot.isoTime || slot.hour);
+                  const slotWmo = getWmoWeatherInfo(slot.weatherCode, slotNight, 12);
+                  const probPct = Math.max(0, Math.min(100, Math.round(slot.prob || 0)));
+                  const barColor = probPct >= 65 ? '#38bdf8' : probPct >= 35 ? '#0ea5e9' : '#475569';
                   return `
-                    <div class="popup-forecast-slot">
-                      <span class="popup-forecast-hour">${slot.hour}</span>
-                      <span class="popup-forecast-rain" style="color:${slotColor};">${slot.rain.toFixed(1)} mm</span>
-                      <span class="popup-forecast-prob">${slot.prob}%</span>
+                    <div class="popup-forecast-slot" title="${slotWmo.label} · ${slot.rain.toFixed(1)} mm/h · Prob. ${probPct}%">
+                      <div class="popup-forecast-slot-top">
+                        <span class="popup-forecast-hour">${slot.hour}</span>
+                        <span class="popup-forecast-icon">${slotWmo.iconSvg}</span>
+                      </div>
+                      <div class="popup-forecast-slot-vals">
+                        <span class="popup-forecast-rain" style="color:${slotColor};">${slot.rain.toFixed(1)} mm</span>
+                        <span class="popup-forecast-prob">${probPct}%</span>
+                      </div>
+                      <span class="popup-prob-bar-track">
+                        <span class="popup-prob-bar-fill" style="width:${probPct}%; background:${barColor};"></span>
+                      </span>
                     </div>
                   `;
                 })
@@ -627,32 +685,57 @@ export class GeoMapManager {
     return `
       <div class="gis-popup">
         <div class="gis-popup-header">
-          <div class="gis-popup-title">${city.name}</div>
+          <div class="gis-popup-header-top">
+            <div class="gis-popup-title">${city.name}</div>
+            ${
+              hasLoadedData
+                ? `<div class="gis-popup-condition" style="color:${wmo.color};">${wmo.iconSvg}<span>${wmo.label}</span></div>`
+                : `<div class="gis-popup-condition" style="color:var(--text-dim);"><span>—</span></div>`
+            }
+          </div>
           <div class="gis-popup-coords">${isAburra ? 'Valle de Aburrá' : 'Oriente Antioqueño'} · ${city.alt} msnm</div>
         </div>
-        <div class="gis-popup-grid">
-          <div class="gis-popup-row">
-            <span class="gis-popup-label">Precipitación</span>
-            <strong class="gis-popup-value">${rainVal} mm/h</strong>
+
+        <div class="gis-popup-radar-strip">
+          <div class="gis-popup-radar-cell">
+            <span class="gis-popup-metric-k">Precipitación</span>
+            <strong class="gis-popup-metric-v">${rainVal}</strong>
           </div>
-          <div class="gis-popup-row">
-            <span class="gis-popup-label">Reflectividad</span>
-            <strong class="gis-popup-value" style="color:${cat.color};">${dbz} dBZ · ${cat.shortLabel}</strong>
+          <div class="gis-popup-radar-cell">
+            <span class="gis-popup-metric-k">Reflectividad</span>
+            <strong class="gis-popup-metric-v" style="color:${hasLoadedData ? cat.color : '#94a3b8'};">${dbzVal}</strong>
           </div>
-          <div class="gis-popup-row">
-            <span class="gis-popup-label">Probabilidad</span>
-            <strong class="gis-popup-value">${probVal}</strong>
-          </div>
-          <div class="gis-popup-row">
-            <span class="gis-popup-label">Temp. / Humedad</span>
-            <strong class="gis-popup-value">${tempVal} · ${humVal}</strong>
+          <div class="gis-popup-radar-cell">
+            <span class="gis-popup-metric-k">Prob.</span>
+            <strong class="gis-popup-metric-v">${probVal}</strong>
           </div>
         </div>
+
+        <div class="gis-popup-metrics-2col">
+          <div class="gis-popup-metric-cell">
+            <span class="gis-popup-metric-k">Temp. / Sensación</span>
+            <strong class="gis-popup-metric-v">${tempPair}</strong>
+          </div>
+          <div class="gis-popup-metric-cell">
+            <span class="gis-popup-metric-k">Humedad / Nubes</span>
+            <strong class="gis-popup-metric-v">${humCloudPair}</strong>
+          </div>
+          <div class="gis-popup-metric-cell">
+            <span class="gis-popup-metric-k">Viento</span>
+            <strong class="gis-popup-metric-v">${windStr}</strong>
+          </div>
+          <div class="gis-popup-metric-cell">
+            <span class="gis-popup-metric-k">Índice UV</span>
+            <strong class="gis-popup-metric-v" style="color:${uvStr !== '—' ? uvRisk.color : '#94a3b8'};">${uvStr}</strong>
+          </div>
+        </div>
+
         ${forecastHtml}
+
         <div class="gis-popup-footer">
-          <span class="gis-popup-label">Sincronización</span>
-          <span class="gis-popup-sync ${isDemo ? 'is-demo' : ''}">
-            <span class="${isDemo ? 'status-dot status-dot-demo' : 'live-pulse-dot'}" style="width:6px;height:6px;margin-right:4px;"></span>${reportStr}
+          <span class="gis-popup-label">${isForecastMode ? 'Ventana' : 'Reporte'}</span>
+          <span class="gis-popup-sync ${!hasLoadedData ? 'is-muted' : isForecastMode ? 'is-forecast' : ''}">
+            <span class="${!hasLoadedData ? 'status-dot status-dot-muted' : isForecastMode ? 'status-dot status-dot-forecast' : 'live-pulse-dot'}" style="width:6px;height:6px;margin-right:4px;"></span>${reportStr}
           </span>
         </div>
       </div>
