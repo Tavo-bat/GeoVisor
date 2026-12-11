@@ -1,13 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
-      <stop offset="0%" stop-color="#1e293b"/>
-      <stop offset="100%" stop-color="#090d16"/>
-    </radialGradient>
     <radialGradient id="radarSweep" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45"/>
-      <stop offset="65%" stop-color="#0ea5e9" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.36"/>
+      <stop offset="65%" stop-color="#0ea5e9" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="ringAccent" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#38bdf8"/>
@@ -16,31 +12,31 @@
     </linearGradient>
   </defs>
 
-  <!-- Full-bleed dark slate background -->
-  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <!-- 100% solid full-bleed background matching manifest background_color & theme_color (#0f172a) -->
+  <rect x="0" y="0" width="512" height="512" fill="#0f172a"/>
 
-  <!-- Radar ambient glow inside safe zone -->
-  <circle cx="256" cy="256" r="175" fill="url(#radarSweep)"/>
+  <!-- Radar artwork centered strictly inside maskable safe zone (~65% central) -->
+  <circle cx="256" cy="256" r="168" fill="url(#radarSweep)"/>
 
   <!-- Concentric SIATA radar range rings -->
-  <circle cx="256" cy="256" r="158" fill="none" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="4" stroke-dasharray="10 10"/>
-  <circle cx="256" cy="256" r="112" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="5"/>
-  <circle cx="256" cy="256" r="66" fill="none" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="5"/>
+  <circle cx="256" cy="256" r="146" fill="none" stroke="#38bdf8" stroke-opacity="0.36" stroke-width="4" stroke-dasharray="9 9"/>
+  <circle cx="256" cy="256" r="102" fill="none" stroke="#38bdf8" stroke-opacity="0.58" stroke-width="4.5"/>
+  <circle cx="256" cy="256" r="58" fill="none" stroke="#38bdf8" stroke-opacity="0.78" stroke-width="4.5"/>
 
   <!-- Crosshair axes -->
-  <line x1="98" y1="256" x2="414" y2="256" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="3"/>
-  <line x1="256" y1="98" x2="256" y2="414" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="3"/>
+  <line x1="110" y1="256" x2="402" y2="256" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="2.5"/>
+  <line x1="256" y1="110" x2="256" y2="402" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="2.5"/>
 
   <!-- Radar sweep wedge -->
-  <path d="M256 256 L256 102 A154 154 0 0 1 390 180 Z" fill="#38bdf8" fill-opacity="0.22"/>
-  <line x1="256" y1="256" x2="388" y2="180" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
+  <path d="M256 256 L256 112 A144 144 0 0 1 381 184 Z" fill="#38bdf8" fill-opacity="0.22"/>
+  <line x1="256" y1="256" x2="379" y2="184" stroke="#38bdf8" stroke-width="6.5" stroke-linecap="round"/>
 
-  <!-- Simulated precipitation cell echoes (SIATA palette) -->
-  <circle cx="312" cy="196" r="26" fill="#10b981" fill-opacity="0.88"/>
-  <circle cx="322" cy="190" r="13" fill="#eab308" fill-opacity="0.95"/>
-  <circle cx="192" cy="302" r="18" fill="#06b6d4" fill-opacity="0.82"/>
+  <!-- Precipitation cell echoes (SIATA palette) -->
+  <circle cx="308" cy="200" r="24" fill="#10b981" fill-opacity="0.9"/>
+  <circle cx="317" cy="194" r="12" fill="#eab308" fill-opacity="0.96"/>
+  <circle cx="196" cy="298" r="16" fill="#06b6d4" fill-opacity="0.85"/>
 
-  <!-- Central Santa Elena radar antenna dot -->
-  <circle cx="256" cy="256" r="18" fill="#0f172a" stroke="url(#ringAccent)" stroke-width="7"/>
-  <circle cx="256" cy="256" r="7" fill="#f8fafc"/>
+  <!-- Central radar antenna dot -->
+  <circle cx="256" cy="256" r="16" fill="#0f172a" stroke="url(#ringAccent)" stroke-width="6.5"/>
+  <circle cx="256" cy="256" r="6" fill="#f8fafc"/>
 </svg>
