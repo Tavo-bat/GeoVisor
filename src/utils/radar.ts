@@ -4,14 +4,9 @@
  */
 
 import { CLOUD_BOUNDS, GRID_POINTS, MUNICIPALITIES } from '../data/municipalities.ts';
+import type { DbzCategory, RadarColorStop } from '../types/weather.ts';
 
-export interface RadarColorStop {
-  dbz: number;
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-}
+export type { DbzCategory, RadarColorStop };
 
 // Escala continua oficial de Reflectividad Radar SIATA (Antioquia)
 export const RADAR_COLOR_STOPS: RadarColorStop[] = [
@@ -36,10 +31,9 @@ export const RADAR_COLOR_STOPS: RadarColorStop[] = [
 // Relación Z-R para estimar Reflectividad de Radar (dBZ) a partir de precipitación (mm/h)
 // Convectiva / Marshall-Palmer adaptada a ecos Doppler SIATA (Antioquia)
 export function mmhToDbz(mmh: number): number {
-  if (!mmh || mmh < 0.15) return 0; // Umbral de detección radar (filtra ruido/virga < 0.15 mm/h)
+  if (!mmh || mmh < 0.15) return 0;
   const z = 200 * Math.pow(mmh, 1.6);
   let dbz = 10 * Math.log10(z);
-  // Factor convectivo para tormentas tropicales andinas intensas
   if (mmh >= 15) {
     dbz += Math.min(15, (mmh - 15) * 0.6);
   }
@@ -80,17 +74,16 @@ export function getDbzRgba(dbz: number, alpha = 0.9): string {
   return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
 }
 
-export function getDbzCategory(dbz: number): { label: string; color: string; tier: string } {
+export function getDbzCategory(dbz: number): DbzCategory {
   const color = getDbzHexColor(dbz);
-  if (dbz >= 52) return { label: 'Granizo probable', color, tier: 'hail' };
-  if (dbz >= 38) return { label: 'Intensidades altas', color, tier: 'heavy' };
-  if (dbz >= 26) return { label: 'Intensidades moderadas', color, tier: 'moderate' };
-  if (dbz >= 16) return { label: 'Intensidades ligeras', color, tier: 'light' };
-  if (dbz >= 10) return { label: 'Intensidades bajas', color, tier: 'low' };
-  return { label: 'Seco / Sin nubes activas', color: '#64748b', tier: 'dry' };
+  if (dbz >= 52) return { label: 'Granizo probable', shortLabel: 'Granizo', color, tier: 'hail' };
+  if (dbz >= 38) return { label: 'Intensidades altas', shortLabel: 'Altas', color, tier: 'heavy' };
+  if (dbz >= 26) return { label: 'Intensidades moderadas', shortLabel: 'Moderadas', color, tier: 'moderate' };
+  if (dbz >= 16) return { label: 'Intensidades ligeras', shortLabel: 'Ligeras', color, tier: 'light' };
+  if (dbz >= 10) return { label: 'Intensidades bajas', shortLabel: 'Bajas', color, tier: 'low' };
+  return { label: 'Seco / Sin ecos', shortLabel: 'Seco', color: '#94a3b8', tier: 'dry' };
 }
 
-// Función para generar el gradiente radial auténtico según la categoría dBZ del radar
 export function createRadarRadialGradient(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -132,7 +125,6 @@ export function createRadarRadialGradient(
   return grad;
 }
 
-// Generación del Efecto "Nubes de Lluvia" (Radar Interpolado Suave SIATA)
 export function generateCloudRadarTexture(): string {
   const canvas = document.createElement('canvas');
   const w = 800;
@@ -174,8 +166,7 @@ export function generateCloudRadarTexture(): string {
 
   activePoints.forEach((pt, pIdx) => {
     const center = latLngToCanvas(pt.lat, pt.lng);
-    const mm = pt.rain;
-    const dbz = mmhToDbz(mm);
+    const dbz = mmhToDbz(pt.rain);
     if (dbz < 10) return;
 
     let baseRadius = 38;
@@ -210,7 +201,6 @@ export function generateCloudRadarTexture(): string {
   return canvas.toDataURL('image/png');
 }
 
-// Helper: Encuentra el índice exacto de la hora actual en el array hourly.time de Open-Meteo
 export function getHourIndex(hourlyTimes: string[] | null, currentIsoTime?: string): number {
   if (!hourlyTimes || !Array.isArray(hourlyTimes) || hourlyTimes.length === 0) return 0;
   if (!currentIsoTime) return 0;

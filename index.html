@@ -2,13 +2,23 @@
 <html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>GeoVisor Antioquia - Radar Meteorológico y Estaciones</title>
   <meta name="description" content="Visualizador meteorológico interactivo de Antioquia con monitoreo de 18 municipios del Valle de Aburrá y el Oriente Antioqueño." />
   <meta property="og:title" content="GeoVisor Antioquia - Radar Meteorológico y Estaciones" />
   <meta property="og:description" content="Monitoreo de lluvia en tiempo real con efecto radar de nubes para Valle de Aburrá y Oriente Antioqueño." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- PWA & Mobile Meta Tags (Android / iOS) -->
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GeoVisor" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 
   <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,13 +27,14 @@
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script type="module" src="/src/main.tsx" defer></script>
 </head>
 <body>
   <div id="app-container">
     <!-- Top Navigation Header -->
     <header class="gis-header">
       <div class="brand-group">
-        <button class="brand-reload-btn" id="btn-reload-page" title="Recargar datos meteorológicos">
+        <button class="brand-reload-btn" id="btn-reload-page" title="Actualizar datos meteorológicos" aria-label="Actualizar datos meteorológicos">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3.5 12a8.5 8.5 0 0 1 8.5-8.5 9 9 0 0 1 6.3 2.6L20.5 8" stroke="#38bdf8" stroke-width="1.8"/>
             <polyline points="20.5 3.5 20.5 8 16 8" stroke="#38bdf8" stroke-width="1.8"/>
@@ -35,6 +46,10 @@
           </svg>
         </button>
         <span class="brand-title">GeoVisor Antioquia</span>
+        <span class="header-sync-status" id="header-sync-status" data-state="syncing" aria-live="polite">
+          <span class="header-sync-indicator" aria-hidden="true"></span>
+          <span id="header-sync-text">Sincronizando...</span>
+        </span>
       </div>
 
       <div class="header-nav desktop-nav">
@@ -45,9 +60,9 @@
         <button class="gis-btn" id="btn-zoom-aburra" title="Enfocar Valle de Aburrá">Valle de Aburrá</button>
         <button class="gis-btn" id="btn-zoom-oriente" title="Enfocar Oriente Antioqueño">Oriente</button>
 
-        <button class="gis-btn" id="btn-toggle-sim" title="Alternar entre Tiempo Real (Open-Meteo) y Simulación de Frente de Lluvia SIATA">
-          <span id="sim-icon">⚡</span>
-          <span id="sim-label">Simular Frente</span>
+        <button class="gis-btn pwa-install-btn" id="btn-install-pwa" title="Instalar GeoVisor en tu dispositivo" hidden>
+          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>Instalar</span>
         </button>
 
         <button class="gis-btn" id="btn-toggle-sidebar" title="Abrir/Cerrar panel de municipios">
@@ -82,27 +97,23 @@
         <button class="gis-btn mobile-action-btn" id="mob-zoom-oriente">Oriente</button>
       </div>
 
-      <div class="mobile-menu-section-title" style="margin-top: 6px;">Opciones y Capas</div>
+      <div class="mobile-menu-section-title" style="margin-top: 6px;">Paneles y Acciones</div>
       <div class="mobile-menu-col">
-        <button class="gis-btn mobile-action-btn" id="mob-toggle-sidebar" style="justify-content: flex-start;">
+        <button class="gis-btn mobile-action-btn mobile-action-start" id="mob-toggle-sidebar">
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-          <span>Ver Lista de Municipios (18)</span>
+          <span>Lista de Municipios (18)</span>
         </button>
-        <button class="gis-btn mobile-action-btn" id="mob-toggle-layers" style="justify-content: flex-start;">
+        <button class="gis-btn mobile-action-btn mobile-action-start" id="mob-toggle-layers">
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-          <span>Capas y Transparencia</span>
+          <span>Capas, Mapa Base y Simulación</span>
         </button>
-        <button class="gis-btn mobile-action-btn" id="mob-toggle-sim" style="justify-content: flex-start;">
-          <span id="mob-sim-icon">⚡</span>
-          <span id="mob-sim-label">Simular Frente de Lluvia</span>
-        </button>
-        <button class="gis-btn mobile-action-btn" id="mob-btn-gps" style="justify-content: flex-start;">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v2m0 16v2m8-10h2M2 12h2m15.071 7.071l-1.414-1.414M4.343 4.343l1.414 1.414m12.728 0l-1.414 1.414M5.757 18.243l-1.414 1.414M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          <span>Mi Ubicación GPS</span>
-        </button>
-        <button class="gis-btn mobile-action-btn" id="mob-btn-refresh" style="justify-content: flex-start;">
+        <button class="gis-btn mobile-action-btn mobile-action-start" id="mob-btn-refresh">
           <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>Refrescar Mediciones</span>
+        </button>
+        <button class="gis-btn mobile-action-btn mobile-action-start pwa-install-btn" id="mob-btn-install-pwa" hidden>
+          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>Instalar App en Pantalla de Inicio</span>
         </button>
       </div>
     </div>
@@ -113,19 +124,30 @@
       <main id="map-viewport">
         <div id="map"></div>
 
-        <!-- Notification Toast -->
-        <div class="gis-toast" id="gis-toast">
-          <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <!-- On-screen visible badge when Demo Simulation Mode is active -->
+        <div class="demo-mode-banner" id="demo-mode-banner" role="status" aria-hidden="true">
+          <span class="demo-mode-text">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+            </svg>
+            <span>Modo Simulación (Demo) · Datos ficticios</span>
+          </span>
+          <button type="button" class="demo-exit-btn" id="btn-exit-demo">En vivo</button>
+        </div>
+
+        <!-- Notification Toast (Non-overlapping position) -->
+        <div class="gis-toast" id="gis-toast" role="status" aria-live="polite">
+          <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
           <span id="toast-message">Mensaje informativo</span>
         </div>
 
-        <!-- Quick GPS & Map Tools (Top Left) -->
+        <!-- Quick GPS & Map Tools (Top Left — mobile shows ONLY compact Mi GPS) -->
         <div class="quick-tools-box">
           <button class="gis-btn" id="btn-gps" title="Ubicar mi posición actual con GPS">
             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v2m0 16v2m8-10h2M2 12h2m15.071 7.071l-1.414-1.414M4.343 4.343l1.414 1.414m12.728 0l-1.414 1.414M5.757 18.243l-1.414 1.414M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             <span id="label-gps">Mi GPS</span>
           </button>
-          <button class="gis-btn" id="btn-refresh-data" title="Actualizar datos de lluvia y sincronizar con Open-Meteo">
+          <button class="gis-btn desktop-only-tool" id="btn-refresh-data" title="Actualizar datos de lluvia y sincronizar con Open-Meteo">
             <svg id="icon-refresh-btn" width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
             <span id="label-refresh-btn">Refrescar</span>
           </button>
@@ -133,7 +155,7 @@
 
         <!-- Floating Collapsible Layer Controls (Top Right) -->
         <div class="layer-control-wrapper" id="layer-control-wrapper">
-          <button class="gis-btn layer-trigger-btn" id="btn-toggle-layers" title="Mostrar/ocultar panel de capas y opacidad">
+          <button class="gis-btn layer-trigger-btn" id="btn-toggle-layers" aria-expanded="false" title="Mostrar/ocultar panel de capas y mapa base">
             <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
             </svg>
@@ -146,73 +168,126 @@
 
             <label class="layer-toggle-row">
               <span>Precipitaciones</span>
-              <label class="custom-switch">
+              <span class="custom-switch">
                 <input type="checkbox" id="layer-toggle-clouds" checked>
                 <span class="switch-slider"></span>
-              </label>
+              </span>
             </label>
 
             <label class="layer-toggle-row">
               <span>Marcadores Valle de Aburrá</span>
-              <label class="custom-switch">
+              <span class="custom-switch">
                 <input type="checkbox" id="layer-toggle-aburra" checked>
                 <span class="switch-slider"></span>
-              </label>
+              </span>
             </label>
 
             <label class="layer-toggle-row">
               <span>Marcadores Oriente</span>
-              <label class="custom-switch">
+              <span class="custom-switch">
                 <input type="checkbox" id="layer-toggle-oriente" checked>
                 <span class="switch-slider"></span>
-              </label>
+              </span>
             </label>
 
-            <div style="margin-top: 4px;">
-              <div style="display:flex; justify-content:space-between; margin-bottom: 4px; color: var(--text-dim); font-size: 10px;">
+            <div class="layer-slider-block">
+              <div class="layer-slider-header">
                 <span>Opacidad de Precipitaciones</span>
-                <span id="opacity-val" style="font-family: var(--font-mono);">80%</span>
+                <span id="opacity-val" class="layer-mono-val">80%</span>
               </div>
-              <input type="range" min="10" max="100" value="80" class="gis-slider" id="radar-opacity-slider" style="width: 100%;">
+              <input type="range" min="10" max="100" value="80" class="gis-slider" id="radar-opacity-slider">
             </div>
 
-            <div style="margin-top: 4px; border-top: 1px solid var(--border-subtle); padding-top: 6px;">
-              <div style="color: var(--text-dim); font-size: 10px; margin-bottom: 4px;">Mapa Base</div>
-              <select id="select-basemap" style="width: 100%; background: #1e293b; color: #fff; border: 1px solid var(--border-subtle); border-radius: 4px; padding: 4px 6px; font-size: 11px; outline: none;">
-                <option value="esri-dark" selected>Esri World Dark Gray (Dark Mode)</option>
-                <option value="osm">OpenStreetMap Estándar</option>
-                <option value="esri-sat">Satélite Esri World</option>
-              </select>
+            <!-- Custom Dark Basemap Selector (5 README Basemaps) -->
+            <div class="layer-section-divider">
+              <div class="layer-sub-label">Mapa Base</div>
+              <div class="basemap-select-custom" id="basemap-select-custom">
+                <button
+                  type="button"
+                  class="basemap-trigger"
+                  id="basemap-dropdown-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                >
+                  <span class="basemap-trigger-left">
+                    <span class="basemap-swatch" id="basemap-active-swatch"></span>
+                    <span class="basemap-active-name" id="basemap-active-name">Esri Dark Gray</span>
+                  </span>
+                  <svg class="basemap-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7"/>
+                  </svg>
+                </button>
+                <div class="basemap-dropdown-menu" id="basemap-dropdown-menu" role="listbox" aria-label="Seleccionar mapa base"></div>
+              </div>
+            </div>
+
+            <!-- Relocated Demo Simulation Toggle -->
+            <div class="layer-section-divider">
+              <label class="layer-toggle-row layer-demo-row">
+                <span class="layer-demo-label">
+                  <span class="layer-demo-title">Modo Simulación (Demo)</span>
+                  <span class="layer-demo-hint">Frente de tormenta ficticio</span>
+                </span>
+                <span class="custom-switch custom-switch-demo">
+                  <input type="checkbox" id="layer-toggle-sim">
+                  <span class="switch-slider"></span>
+                </span>
+              </label>
             </div>
           </div>
         </div>
 
-        <!-- Elongated Horizontal Radar Legend (Bottom Docked) -->
+        <!-- Collapsible Horizontal Radar Legend (Bottom Docked) -->
         <div class="radar-legend-box" id="radar-legend">
-          <div class="legend-top-row">
+          <div class="legend-top-row" id="legend-header-trigger">
             <div class="legend-title-wrap">
               <span class="legend-title">Precipitación radar</span>
-              <span class="legend-sub">Reflectividad dBZ</span>
+              <span class="legend-sub">dBZ</span>
+              <span class="legend-mini-bar" aria-hidden="true"></span>
             </div>
-            <div class="legend-categories-row">
-              <span class="legend-cat-badge" title="0.15 – 0.3 mm/h · Llovizna tenue"><span class="legend-cat-dot" style="background:#0284c7;"></span>Bajas (10-16)</span>
-              <span class="legend-cat-badge" title="0.4 – 1.8 mm/h · Lluvia suave"><span class="legend-cat-dot" style="background:#10b981;"></span>Lig (16-26)</span>
-              <span class="legend-cat-badge" title="1.9 – 8.0 mm/h · Lluvia moderada"><span class="legend-cat-dot" style="background:#eab308;"></span>Mod (26-38)</span>
-              <span class="legend-cat-badge" title="8.5 – 35 mm/h · Lluvia fuerte"><span class="legend-cat-dot" style="background:#dc2626;"></span>Altas (38-52)</span>
-              <span class="legend-cat-badge essential" title="> 35 mm/h · Tormenta severa / granizo"><span class="legend-cat-dot" style="background:#f472b6;"></span>Granizo (&gt;52)</span>
+            <div class="legend-top-right">
+              <div class="legend-categories-row">
+                <span class="legend-cat-badge" title="0.15 – 0.3 mm/h · Llovizna tenue"><span class="legend-cat-dot" style="background:#0284c7;"></span>Bajas (10-16)</span>
+                <span class="legend-cat-badge" title="0.4 – 1.8 mm/h · Lluvia suave"><span class="legend-cat-dot" style="background:#10b981;"></span>Lig (16-26)</span>
+                <span class="legend-cat-badge" title="1.9 – 8.0 mm/h · Lluvia moderada"><span class="legend-cat-dot" style="background:#eab308;"></span>Mod (26-38)</span>
+                <span class="legend-cat-badge" title="8.5 – 35 mm/h · Lluvia fuerte"><span class="legend-cat-dot" style="background:#dc2626;"></span>Altas (38-52)</span>
+                <span class="legend-cat-badge essential" title="> 35 mm/h · Tormenta severa / granizo"><span class="legend-cat-dot" style="background:#f472b6;"></span>Granizo (&gt;52)</span>
+              </div>
+              <button
+                type="button"
+                class="legend-collapse-btn"
+                id="btn-toggle-legend"
+                aria-expanded="true"
+                aria-label="Minimizar leyenda de reflectividad"
+                title="Minimizar escala de reflectividad dBZ"
+              >
+                <svg class="legend-collapse-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/>
+                </svg>
+              </button>
             </div>
           </div>
-          <div class="siata-gradient-bar-h"></div>
-          <div class="siata-ticks-h">
-            <span>0</span>
-            <span>10</span>
-            <span>20</span>
-            <span>30</span>
-            <span>40</span>
-            <span>50</span>
-            <span>60</span>
-            <span>70</span>
-            <span>80 dBZ</span>
+
+          <div class="legend-collapsible-body">
+            <div class="legend-categories-mobile">
+              <span class="legend-cat-badge" title="0.15 – 0.3 mm/h"><span class="legend-cat-dot" style="background:#0284c7;"></span>Bajas</span>
+              <span class="legend-cat-badge" title="0.4 – 1.8 mm/h"><span class="legend-cat-dot" style="background:#10b981;"></span>Lig</span>
+              <span class="legend-cat-badge" title="1.9 – 8.0 mm/h"><span class="legend-cat-dot" style="background:#eab308;"></span>Mod</span>
+              <span class="legend-cat-badge" title="8.5 – 35 mm/h"><span class="legend-cat-dot" style="background:#dc2626;"></span>Altas</span>
+              <span class="legend-cat-badge" title="> 35 mm/h"><span class="legend-cat-dot" style="background:#f472b6;"></span>Granizo</span>
+            </div>
+            <div class="siata-gradient-bar-h"></div>
+            <div class="siata-ticks-h">
+              <span>0</span>
+              <span>10</span>
+              <span>20</span>
+              <span>30</span>
+              <span>40</span>
+              <span>50</span>
+              <span>60</span>
+              <span>70</span>
+              <span>80 dBZ</span>
+            </div>
           </div>
         </div>
       </main>
@@ -224,11 +299,12 @@
             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 00-9.78 2.096A4.001 4.001 0 003 15z"/></svg>
             <span>Monitoreo de Lluvia</span>
           </div>
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <div style="font-size: 11px; font-family: var(--font-mono); color: var(--accent-emerald);" id="last-updated-clock">
-              Actualizando...
+          <div class="sidebar-header-right">
+            <div class="sidebar-live-clock" id="last-updated-clock" data-state="syncing">
+              <span class="sync-inline-spinner" aria-hidden="true"></span>
+              <span>Sincronizando...</span>
             </div>
-            <button class="close-sidebar-btn" id="btn-close-sidebar" title="Cerrar lista de municipios">✕</button>
+            <button class="close-sidebar-btn" id="btn-close-sidebar" title="Cerrar lista de municipios" aria-label="Cerrar panel de municipios">✕</button>
           </div>
         </div>
 
@@ -241,7 +317,10 @@
             </div>
             <div class="summary-meta-row">
               <span id="summary-update-time">Última actualización: --:--</span>
-              <button class="gis-btn" id="btn-banner-refresh" style="padding: 2px 8px; font-size: 10px;">Refrescar</button>
+              <button class="gis-btn summary-refresh-btn" id="btn-banner-refresh">
+                <svg class="summary-refresh-icon" width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span>Refrescar</span>
+              </button>
             </div>
           </div>
 
@@ -263,17 +342,30 @@
 
           <!-- Municipalities List -->
           <div class="cities-list-wrap" id="cities-list-container">
-            <div style="text-align:center; padding:20px; color:var(--text-dim); font-size:12px;">Cargando municipios...</div>
+            <div class="cities-empty-state">Cargando municipios...</div>
           </div>
         </div>
       </aside>
     </div>
   </div>
 
+  <!-- iOS Safari PWA Install Guide Modal -->
+  <div class="ios-modal-backdrop" id="ios-install-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="ios-modal-title">
+    <div class="ios-modal-card">
+      <h3 class="ios-modal-title" id="ios-modal-title">Instalar GeoVisor en iOS</h3>
+      <p class="ios-modal-desc">
+        Para agregar GeoVisor Antioquia a tu pantalla de inicio en iPhone o iPad:
+      </p>
+      <ol class="ios-modal-steps">
+        <li>Toca el botón <strong>Compartir</strong> en la barra inferior de Safari.</li>
+        <li>Desliza hacia abajo y selecciona <strong>Agregar a inicio</strong>.</li>
+        <li>Pulsa <strong>Agregar</strong> para abrirlo a pantalla completa.</li>
+      </ol>
+      <button type="button" class="gis-btn ios-modal-close" id="btn-close-ios-modal">Entendido</button>
+    </div>
+  </div>
+
   <!-- Leaflet JS (CDN) -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-
-  <!-- Módulo Principal compilado por Vite -->
-  <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
